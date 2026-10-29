@@ -5,6 +5,7 @@ const morgan = require('morgan');
 
 const { sequelize } = require('./models');
 const errorHandler = require('./middlewares/errorHandler');
+const seedDemoUsers = require('./seeders/demoUsers');
 
 const authRoutes = require('./routes/auth.routes');
 const { subjectRouter, topicRouter } = require('./routes/subject.routes');
@@ -46,6 +47,10 @@ const start = async () => {
     console.log('✅ Database connected');
     await sequelize.sync({ alter: true }); // sync models
     console.log('✅ Models synced');
+    if (process.env.NODE_ENV !== 'production') {
+      await seedDemoUsers();
+      console.log('✅ Demo accounts ready');
+    }
     app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
   } catch (err) {
     console.error('❌ Failed to start server:', err);

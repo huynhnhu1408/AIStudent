@@ -1,5 +1,16 @@
 const errorHandler = (err, req, res, next) => {
   console.error('Error:', err.message);
+
+  if (err.name === 'MulterError' && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({
+      success: false,
+      message: 'File quá lớn. Kích thước tối đa là 10 MB.',
+    });
+  }
+
+  if (err.code === 'UNSUPPORTED_FILE_TYPE') {
+    return res.status(400).json({ success: false, message: err.message });
+  }
   
   if (err.name === 'SequelizeValidationError') {
     return res.status(400).json({

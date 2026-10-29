@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, Upload, FileText, Settings, CheckCircle, Loader, RefreshCw } from 'lucide-react';
+import { Sparkles, Upload, Settings, Loader, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSubjects } from '../../services/subjectService';
 import { generateAI, extractText } from '../../services/questionService';
@@ -25,9 +25,17 @@ export default function AIGenerate() {
     setSelectedTopicId('');
   }, [selectedSubjectId, subjects]);
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
+  const handleFileUpload = async (file) => {
     if (!file) return;
+    if (!/\.(pdf|txt)$/i.test(file.name)) {
+      toast.error('Chỉ hỗ trợ file PDF và TXT');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File quá lớn. Kích thước tối đa là 10 MB.');
+      return;
+    }
+
     setExtracting(true);
     try {
       const formData = new FormData();
@@ -38,6 +46,17 @@ export default function AIGenerate() {
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể đọc file');
     } finally { setExtracting(false); }
+  };
+
+  const handleFileInputChange = (e) => {
+    const file = e.currentTarget.files[0];
+    e.currentTarget.value = '';
+    handleFileUpload(file);
+  };
+
+  const handleFileDrop = (e) => {
+    e.preventDefault();
+    handleFileUpload(e.dataTransfer.files[0]);
   };
 
   const handleGenerate = async () => {
@@ -116,10 +135,10 @@ export default function AIGenerate() {
             {inputMode === 'file' ? (
               <div>
                 <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 120, border: '2px dashed var(--border)', borderRadius: 8, cursor: 'pointer', gap: 8, transition: 'var(--transition)' }}
-                  onDragOver={e => e.preventDefault()}>
+                  onDragOver={e => e.preventDefault()} onDrop={handleFileDrop}>
                   {extracting ? <Loader size={32} color="var(--primary)" style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={32} color="var(--text-dim)" />}
                   <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{extracting ? 'Đang trích xuất...' : 'Kéo thả hoặc nhấn để upload PDF/TXT'}</span>
-                  <input type="file" accept=".pdf,.txt" style={{ display: 'none' }} onChange={handleFileUpload} disabled={extracting} />
+                  <input type="file" accept=".pdf,.txt,application/pdf,text/plain" style={{ display: 'none' }} onChange={handleFileInputChange} disabled={extracting} />
                 </label>
                 {content && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--success)' }}>✅ Đã trích xuất {content.length} ký tự</div>}
               </div>
@@ -141,7 +160,7 @@ export default function AIGenerate() {
             <div className="card" style={{ textAlign: 'center', padding: 60 }}>
               <div style={{ fontSize: 64, marginBottom: 16 }}>🤖</div>
               <h3 style={{ fontWeight: 600, marginBottom: 8 }}>Sẵn sàng tạo câu hỏi</h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Điền thông tin bên trái và nhấn "Tạo câu hỏi bằng AI"</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Điền thông tin bên trái và nhấn &quot;Tạo câu hỏi bằng AI&quot;</p>
             </div>
           ) : (
             <div>

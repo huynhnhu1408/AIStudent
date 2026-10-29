@@ -1,8 +1,6 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Question, Choice } = require('../models');
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-
 const buildPrompt = (content, numQuestions, difficulty) => `
 Bạn là một giáo viên chuyên nghiệp. Hãy tạo ${numQuestions} câu hỏi trắc nghiệm độ khó "${difficulty}" (easy=dễ, medium=trung bình, hard=khó) dựa trên nội dung bên dưới.
 
@@ -35,7 +33,17 @@ const generateQuestions = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Nội dung quá ngắn, cần ít nhất 50 ký tự' });
     }
 
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        message: 'Gemini chưa được cấu hình. Hãy thêm GEMINI_API_KEY vào backend/.env rồi khởi động lại backend.',
+      });
+    }
+
+    const modelName = process.env.GEMINI_MODEL?.trim() || 'gemini-3.6-flash';
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: modelName });
     const prompt = buildPrompt(content.substring(0, 8000), num_questions, difficulty);
     
     const result = await model.generateContent(prompt);
@@ -80,8 +88,23 @@ const generateQuestions = async (req, res, next) => {
       data: saved,
     });
   } catch (err) {
-    if (err.message?.includes('API_KEY')) {
-      return res.status(500).json({ success: false, message: 'Gemini API key không hợp lệ' });
+    if (/api key not valid|invalid api key|api_key_invalid/i.test(err.message || '')) {
+      return res.status(503).json({
+        success: false,
+        message: 'Gemini từ chối API key. Hãy kiểm tra GEMINI_API_KEY trong backend/.env và khởi động lại backend.',
+      });
+    }
+    if (Number(err.status) === 429) {
+      return res.status(429).json({
+        success: false,
+        message: 'Gemini đã hết hạn mức hoặc đang giới hạn yêu cầu. Hãy kiểm tra quota của API key.',
+      });
+    }
+    if (Number(err.status) === 404) {
+      return res.status(502).json({
+        success: false,
+        message: 'Không tìm thấy Gemini model. Hãy kiểm tra GEMINI_MODEL trong backend/.env.',
+      });
     }
     next(err);
   }
@@ -97,16 +120,24 @@ const extractAndGenerate = async (req, res, next) => {
     let extractedText = '';
     
     if (req.file.mimetype === 'application/pdf') {
-      const pdfParse = require('pdf-parse');
-      const pdfData = await pdfParse(req.file.buffer);
-      extractedText = pdfData.text;
+      const { PDFParse } = require('pdf-parse');
+      const parser = new PDFParse({ data: req.file.buffer });
+      try {
+        const pdfData = await parser.getText();
+        extractedText = pdfData.text;
+      } finally {
+        await parser.destroy();
+      }
     } else {
       // For .txt files
       extractedText = req.file.buffer.toString('utf-8');
     }
 
     if (!extractedText || extractedText.trim().length < 50) {
-      return res.status(400).json({ success: false, message: 'Không thể trích xuất nội dung từ file' });
+      return res.status(400).json({
+        success: false,
+        message: 'Không tìm thấy đủ văn bản trong file. PDF dạng scan/ảnh không hỗ trợ trích xuất văn bản.',
+      });
     }
 
     res.json({

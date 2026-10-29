@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, ChevDown, BookOpen, Tag, Edit2 } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, BookOpen, Tag, Edit2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSubjects, createSubject, deleteSubject, createTopic, deleteTopic } from '../../services/subjectService';
 

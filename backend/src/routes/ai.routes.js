@@ -10,7 +10,11 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const allowed = ['application/pdf', 'text/plain'];
     if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error('Chỉ hỗ trợ file PDF và TXT'));
+    else {
+      const error = new Error('Chỉ hỗ trợ file PDF và TXT');
+      error.code = 'UNSUPPORTED_FILE_TYPE';
+      cb(error);
+    }
   },
 });
 

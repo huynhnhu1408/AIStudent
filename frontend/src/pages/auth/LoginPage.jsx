@@ -57,19 +57,20 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Demo accounts */}
-        <div style={{ marginTop: 24, padding: 16, background: 'var(--bg-input)', borderRadius: 8, border: '1px solid var(--border)' }}>
-          <p style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8, fontWeight: 600 }}>DEMO ACCOUNTS</p>
-          {[
-            { label: 'Giảng viên', email: 'lecturer@demo.com', pw: '123456' },
-            { label: 'Sinh viên', email: 'student@demo.com', pw: '123456' },
-          ].map(d => (
-            <div key={d.email} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{d.label}: {d.email}</span>
-              <button className="btn btn-secondary btn-sm" onClick={() => setForm({ email: d.email, password: d.pw })}>Dùng</button>
-            </div>
-          ))}
-        </div>
+        {import.meta.env.DEV && (
+          <div style={{ marginTop: 24, padding: 16, background: 'var(--bg-input)', borderRadius: 8, border: '1px solid var(--border)' }}>
+            <p style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8, fontWeight: 600 }}>DEMO ACCOUNTS</p>
+            {[
+              { label: 'Giảng viên', email: 'lecturer@demo.com', pw: '123456' },
+              { label: 'Sinh viên', email: 'student@demo.com', pw: '123456' },
+            ].map(d => (
+              <div key={d.email} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{d.label}: {d.email}</span>
+                <button className="btn btn-secondary btn-sm" onClick={() => setForm({ email: d.email, password: d.pw })}>Dùng</button>
+              </div>
+            ))}
+          </div>
+        )}
 
         <p style={{ textAlign: 'center', marginTop: 20, fontSize: 14, color: 'var(--text-muted)' }}>
           Chưa có tài khoản?{' '}
