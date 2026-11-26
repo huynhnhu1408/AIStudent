@@ -3,49 +3,54 @@ import { Sparkles, Upload, Settings, Loader, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSubjects } from '../../services/subjectService';
 import { generateAI, extractText } from '../../services/questionService';
+import useAIGenerateStore from '../../store/aiGenerateStore';
+
+const MAX_CONTENT_CHARACTERS = 200000;
 
 export default function AIGenerate() {
   const [subjects, setSubjects] = useState([]);
-  const [selectedSubjectId, setSelectedSubjectId] = useState('');
-  const [selectedTopicId, setSelectedTopicId] = useState('');
-  const [topics, setTopics] = useState([]);
-  const [inputMode, setInputMode] = useState('text'); // 'text' | 'file'
-  const [content, setContent] = useState('');
-  const [numQuestions, setNumQuestions] = useState(5);
-  const [difficulty, setDifficulty] = useState('medium');
-  const [loading, setLoading] = useState(false);
-  const [extracting, setExtracting] = useState(false);
-  const [generatedQuestions, setGeneratedQuestions] = useState([]);
+  const {
+    selectedSubjectId,
+    selectedTopicId,
+    inputMode,
+    content,
+    numQuestions,
+    difficulty,
+    loading,
+    extracting,
+    generatedQuestions,
+    setField,
+  } = useAIGenerateStore();
 
   useEffect(() => { getSubjects().then(r => setSubjects(r.data.data)); }, []);
 
-  useEffect(() => {
-    const subject = subjects.find(s => s.id == selectedSubjectId);
-    setTopics(subject?.topics || []);
-    setSelectedTopicId('');
-  }, [selectedSubjectId, subjects]);
+  const topics = subjects.find(subject => String(subject.id) === selectedSubjectId)?.topics || [];
 
   const handleFileUpload = async (file) => {
     if (!file) return;
-    if (!/\.(pdf|txt)$/i.test(file.name)) {
-      toast.error('Chỉ hỗ trợ file PDF và TXT');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('File quá lớn. Kích thước tối đa là 10 MB.');
+    if (!/\.(pdf|docx|txt)$/i.test(file.name)) {
+      toast.error('Chỉ hỗ trợ file PDF, DOCX và TXT');
       return;
     }
 
-    setExtracting(true);
+    const operationId = useAIGenerateStore.getState().operationId;
+    setField('extracting', true);
     try {
       const formData = new FormData();
       formData.append('file', file);
       const { data } = await extractText(formData);
-      setContent(data.data.extracted_text);
+      if (useAIGenerateStore.getState().operationId !== operationId) return;
+      setField('content', data.data.extracted_text);
       toast.success('Trích xuất nội dung thành công');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể đọc file');
-    } finally { setExtracting(false); }
+      if (useAIGenerateStore.getState().operationId === operationId) {
+        toast.error(err.response?.data?.message || 'Không thể đọc file');
+      }
+    } finally {
+      if (useAIGenerateStore.getState().operationId === operationId) {
+        setField('extracting', false);
+      }
+    }
   };
 
   const handleFileInputChange = (e) => {
@@ -62,14 +67,26 @@ export default function AIGenerate() {
   const handleGenerate = async () => {
     if (!selectedTopicId) { toast.error('Vui lòng chọn chủ đề'); return; }
     if (!content.trim()) { toast.error('Vui lòng nhập nội dung bài học'); return; }
-    setLoading(true);
+    if (content.length > MAX_CONTENT_CHARACTERS) {
+      toast.error('Nội dung không được vượt quá 200.000 ký tự');
+      return;
+    }
+    const operationId = useAIGenerateStore.getState().operationId;
+    setField('loading', true);
     try {
       const { data } = await generateAI({ topic_id: selectedTopicId, content, num_questions: numQuestions, difficulty });
-      setGeneratedQuestions(data.data);
+      if (useAIGenerateStore.getState().operationId !== operationId) return;
+      setField('generatedQuestions', data.data);
       toast.success(`Tạo thành công ${data.data.length} câu hỏi!`);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Lỗi khi tạo câu hỏi');
-    } finally { setLoading(false); }
+      if (useAIGenerateStore.getState().operationId === operationId) {
+        toast.error(err.response?.data?.message || 'Lỗi khi tạo câu hỏi');
+      }
+    } finally {
+      if (useAIGenerateStore.getState().operationId === operationId) {
+        setField('loading', false);
+      }
+    }
   };
 
   const difficultyMap = { easy: { label: 'Dễ', color: 'var(--success)' }, medium: { label: 'Trung bình', color: 'var(--warning)' }, hard: { label: 'Khó', color: 'var(--danger)' } };
@@ -93,7 +110,10 @@ export default function AIGenerate() {
 
             <div className="form-group">
               <label className="form-label">Môn học *</label>
-              <select className="form-select" value={selectedSubjectId} onChange={e => setSelectedSubjectId(e.target.value)}>
+              <select className="form-select" value={selectedSubjectId} onChange={e => {
+                setField('selectedSubjectId', e.target.value);
+                setField('selectedTopicId', '');
+              }}>
                 <option value="">-- Chọn môn học --</option>
                 {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
@@ -101,7 +121,7 @@ export default function AIGenerate() {
 
             <div className="form-group">
               <label className="form-label">Chủ đề *</label>
-              <select className="form-select" value={selectedTopicId} onChange={e => setSelectedTopicId(e.target.value)} disabled={!selectedSubjectId}>
+              <select className="form-select" value={selectedTopicId} onChange={e => setField('selectedTopicId', e.target.value)} disabled={!selectedSubjectId}>
                 <option value="">-- Chọn chủ đề --</option>
                 {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
@@ -110,13 +130,13 @@ export default function AIGenerate() {
             <div className="grid-2">
               <div className="form-group">
                 <label className="form-label">Số câu hỏi</label>
-                <select className="form-select" value={numQuestions} onChange={e => setNumQuestions(Number(e.target.value))}>
+                <select className="form-select" value={numQuestions} onChange={e => setField('numQuestions', Number(e.target.value))}>
                   {[3, 5, 8, 10, 15, 20].map(n => <option key={n} value={n}>{n} câu</option>)}
                 </select>
               </div>
               <div className="form-group">
                 <label className="form-label">Độ khó</label>
-                <select className="form-select" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+                <select className="form-select" value={difficulty} onChange={e => setField('difficulty', e.target.value)}>
                   <option value="easy">🟢 Dễ</option>
                   <option value="medium">🟡 Trung bình</option>
                   <option value="hard">🔴 Khó</option>
@@ -128,8 +148,8 @@ export default function AIGenerate() {
           {/* Input mode toggle */}
           <div className="card">
             <div className="tabs" style={{ marginBottom: 16 }}>
-              <div className={`tab ${inputMode === 'text' ? 'active' : ''}`} onClick={() => setInputMode('text')}>✏️ Nhập text</div>
-              <div className={`tab ${inputMode === 'file' ? 'active' : ''}`} onClick={() => setInputMode('file')}>📄 Upload file</div>
+              <div className={`tab ${inputMode === 'text' ? 'active' : ''}`} onClick={() => setField('inputMode', 'text')}>✏️ Nhập text</div>
+              <div className={`tab ${inputMode === 'file' ? 'active' : ''}`} onClick={() => setField('inputMode', 'file')}>📄 Upload file</div>
             </div>
 
             {inputMode === 'file' ? (
@@ -137,20 +157,22 @@ export default function AIGenerate() {
                 <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 120, border: '2px dashed var(--border)', borderRadius: 8, cursor: 'pointer', gap: 8, transition: 'var(--transition)' }}
                   onDragOver={e => e.preventDefault()} onDrop={handleFileDrop}>
                   {extracting ? <Loader size={32} color="var(--primary)" style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={32} color="var(--text-dim)" />}
-                  <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{extracting ? 'Đang trích xuất...' : 'Kéo thả hoặc nhấn để upload PDF/TXT'}</span>
-                  <input type="file" accept=".pdf,.txt,application/pdf,text/plain" style={{ display: 'none' }} onChange={handleFileInputChange} disabled={extracting} />
+                  <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{extracting ? 'Đang trích xuất...' : 'Kéo thả hoặc nhấn để upload PDF/DOCX/TXT'}</span>
+                  <input type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" style={{ display: 'none' }} onChange={handleFileInputChange} disabled={extracting} />
                 </label>
                 {content && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--success)' }}>✅ Đã trích xuất {content.length} ký tự</div>}
               </div>
             ) : (
-              <textarea className="form-textarea" rows={8} placeholder="Nhập nội dung bài học vào đây... (tối thiểu 50 ký tự)" value={content} onChange={e => setContent(e.target.value)} />
+              <textarea className="form-textarea" rows={8} maxLength={MAX_CONTENT_CHARACTERS} placeholder="Nhập nội dung bài học vào đây... (tối thiểu 50 ký tự)" value={content} onChange={e => setField('content', e.target.value)} />
             )}
 
-            <div style={{ marginTop: 12, fontSize: 12, color: 'var(--text-dim)' }}>{content.length} ký tự</div>
+            <div style={{ marginTop: 12, fontSize: 12, color: content.length > MAX_CONTENT_CHARACTERS ? 'var(--danger)' : 'var(--text-dim)' }}>
+              {content.length.toLocaleString('vi-VN')} / 200.000 ký tự — tài liệu dài được phân tích theo từng phần
+            </div>
           </div>
 
-          <button className="btn btn-primary btn-block btn-lg" onClick={handleGenerate} disabled={loading || !content.trim() || !selectedTopicId}>
-            {loading ? (<><div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> Đang tạo câu hỏi...</>) : (<><Sparkles size={18} /> Tạo {numQuestions} câu hỏi bằng AI</>)}
+          <button className="btn btn-primary btn-block btn-lg" onClick={handleGenerate} disabled={loading || content.length > MAX_CONTENT_CHARACTERS || !content.trim() || !selectedTopicId}>
+            {loading ? (<><div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> {content.length > 8000 ? 'Đang phân tích tài liệu...' : 'Đang tạo câu hỏi...'}</>) : (<><Sparkles size={18} /> Tạo {numQuestions} câu hỏi bằng AI</>)}
           </button>
         </div>
 
@@ -166,7 +188,12 @@ export default function AIGenerate() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h3 style={{ fontWeight: 700, fontSize: 16 }}>✅ {generatedQuestions.length} câu hỏi đã tạo (đang chờ duyệt)</h3>
-                <button className="btn btn-secondary btn-sm" onClick={() => setGeneratedQuestions([])}><RefreshCw size={14} /> Tạo lại</button>
+                <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={loading}>
+                  {loading
+                    ? <Loader size={14} style={{ animation: 'spin 1s linear infinite' }} />
+                    : <RefreshCw size={14} />}
+                  {loading ? 'Đang tạo...' : 'Tạo lại'}
+                </button>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {generatedQuestions.map((q, i) => (

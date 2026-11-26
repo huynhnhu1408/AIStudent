@@ -7,6 +7,7 @@ const Subject = sequelize.define('Subject', {
   description: { type: DataTypes.TEXT, allowNull: true },
   lecturer_id: { type: DataTypes.INTEGER, allowNull: false },
   color: { type: DataTypes.STRING(20), defaultValue: '#6366f1' },
+  cover_image: { type: DataTypes.STRING(500), allowNull: true },
 }, { tableName: 'subjects' });
 
 module.exports = Subject;

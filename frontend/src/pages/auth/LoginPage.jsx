@@ -1,15 +1,26 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, Mail, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { login } from '../../services/authService';
+import { getSocialLoginUrl, login } from '../../services/authService';
 import useAuthStore from '../../store/authStore';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ email: '', password: '' });
+
+  useEffect(() => {
+    const error = searchParams.get('oauth_error');
+    if (!error) return;
+    toast.error(error === 'configuration'
+      ? 'Đăng nhập mạng xã hội chưa được cấu hình.'
+      : 'Đăng nhập mạng xã hội thất bại. Vui lòng thử lại.');
+    searchParams.delete('oauth_error');
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,7 +42,7 @@ export default function LoginPage() {
           <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, borderRadius: 16, background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', marginBottom: 16 }}>
             <BookOpen size={28} color="#fff" />
           </div>
-          <h1>AI Quiz Platform</h1>
+          <h1>QuizAI</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: 14, marginTop: 4 }}>Ôn tập thông minh cùng AI</p>
         </div>
 
@@ -56,6 +67,17 @@ export default function LoginPage() {
             {loading ? <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : 'Đăng nhập'}
           </button>
         </form>
+
+        <div className="divider" />
+        <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13, marginBottom: 14 }}>Hoặc đăng nhập bằng</p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <a className="btn btn-secondary btn-block" href={getSocialLoginUrl('google')} style={{ justifyContent: 'center' }}>
+            <span aria-hidden="true" style={{ fontWeight: 800, color: '#4285f4' }}>G</span> Google
+          </a>
+          <a className="btn btn-secondary btn-block" href={getSocialLoginUrl('facebook')} style={{ justifyContent: 'center' }}>
+            <span aria-hidden="true" style={{ fontWeight: 800, color: '#1877f2' }}>f</span> Facebook
+          </a>
+        </div>
 
         {import.meta.env.DEV && (
           <div style={{ marginTop: 24, padding: 16, background: 'var(--bg-input)', borderRadius: 8, border: '1px solid var(--border)' }}>

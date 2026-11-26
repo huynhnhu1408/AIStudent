@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react';
-import { FileQuestion, BookOpen, Sparkles, CheckSquare, TrendingUp, Clock } from 'lucide-react';
+import { FileQuestion, BookOpen, Sparkles, CheckSquare, TrendingUp, Clock, Users } from 'lucide-react';
 import { getSubjects } from '../../services/subjectService';
 import { getQuestions } from '../../services/questionService';
 import { getExams } from '../../services/examService';
+import { getLecturerStats } from '../../services/statsService';
 import useAuthStore from '../../store/authStore';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 
 export default function LecturerDashboard() {
   const { user } = useAuthStore();
-  const [stats, setStats] = useState({ subjects: 0, questions: 0, pending: 0, exams: 0 });
+  const [stats, setStats] = useState({ subjects: 0, questions: 0, pending: 0, exams: 0, totalStudents: 0, inProgress: 0 });
   const [recentExams, setRecentExams] = useState([]);
+  const [subjectOutcomes, setSubjectOutcomes] = useState([]);
 
   useEffect(() => {
     Promise.all([
@@ -17,15 +20,22 @@ export default function LecturerDashboard() {
       getQuestions({ limit: 1 }),
       getQuestions({ status: 'pending', limit: 1 }),
       getExams(),
-    ]).then(([s, q, p, e]) => {
+      getLecturerStats(),
+    ]).then(([s, q, p, e, lecturerStats]) => {
+      const outcomes = lecturerStats.data.data;
       setStats({
         subjects: s.data.data.length,
         questions: q.data.pagination?.total || 0,
         pending: p.data.pagination?.total || 0,
         exams: e.data.data.length,
+        totalStudents: outcomes.totalStudents,
+        inProgress: outcomes.inProgress,
       });
       setRecentExams(e.data.data.slice(0, 5));
-    }).catch(() => {});
+      setSubjectOutcomes(outcomes.subjects);
+    }).catch(error => {
+      toast.error(error.response?.data?.message || 'Không thể tải dữ liệu tổng quan');
+    });
   }, []);
 
   const statCards = [
@@ -33,9 +43,11 @@ export default function LecturerDashboard() {
     { label: 'Câu hỏi', value: stats.questions, icon: FileQuestion, color: '#06b6d4', bg: 'rgba(6,182,212,0.1)' },
     { label: 'Chờ duyệt', value: stats.pending, icon: CheckSquare, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
     { label: 'Bài thi', value: stats.exams, icon: TrendingUp, color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
+    { label: 'Sinh viên tham gia', value: stats.totalStudents, icon: Users, color: '#3b82f6', bg: 'rgba(59,130,246,0.1)' },
+    { label: 'Đang làm bài', value: stats.inProgress, icon: Clock, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
   ];
 
-  const statusMap = { draft: { label: 'Nháp', class: 'badge-secondary' }, active: { label: 'Đang mở', class: 'badge-success' }, closed: { label: 'Đã đóng', class: 'badge-danger' } };
+  const statusMap = { draft: { label: 'Nháp', class: 'badge-secondary' }, active: { label: 'Đang mở', class: 'badge-success' }, closed: { label: 'Đã đóng', class: 'badge-danger' }, expired: { label: 'Hết hạn', class: 'badge-danger' } };
 
   return (
     <div>
@@ -61,27 +73,7 @@ export default function LecturerDashboard() {
         ))}
       </div>
 
-      {/* Quick actions */}
-      <div className="grid-2" style={{ marginBottom: 24 }}>
-        <div className="card">
-          <h3 style={{ fontWeight: 700, marginBottom: 16, fontSize: 16 }}>⚡ Thao tác nhanh</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {[
-              { to: '/lecturer/ai-generate', icon: '🤖', label: 'Tạo câu hỏi bằng AI' },
-              { to: '/lecturer/review', icon: '✅', label: `Duyệt ${stats.pending} câu chờ duyệt` },
-              { to: '/lecturer/exams/create', icon: '📝', label: 'Tạo bài kiểm tra mới' },
-              { to: '/lecturer/subjects', icon: '📚', label: 'Quản lý môn học' },
-            ].map(a => (
-              <Link key={a.to} to={a.to} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--bg-input)', borderRadius: 8, textDecoration: 'none', color: 'var(--text)', fontSize: 14, transition: 'var(--transition)' }}
-                onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--primary)'}
-              >
-                <span style={{ fontSize: 18 }}>{a.icon}</span> {a.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="card">
+      <div className="card" style={{ marginBottom: 24 }}>
           <h3 style={{ fontWeight: 700, marginBottom: 16, fontSize: 16 }}>📋 Bài thi gần đây</h3>
           {recentExams.length === 0 ? (
             <div className="empty-state" style={{ padding: 20 }}>
@@ -89,20 +81,50 @@ export default function LecturerDashboard() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {recentExams.map(exam => (
-                <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{exam.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                      <Clock size={12} /> {exam.duration_minutes} phút · {exam.total_questions} câu
+              {recentExams.map(exam => {
+                const expired = exam.end_time && new Date(exam.end_time).getTime() <= Date.now();
+                const status = expired ? statusMap.expired : statusMap[exam.status];
+                return (
+                  <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                    <div>
+                      <div style={{ fontSize: 14, fontWeight: 500 }}>{exam.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                        <Clock size={12} /> {exam.duration_minutes} phút · {exam.total_questions} câu
+                      </div>
                     </div>
+                    <span className={`badge ${status?.class}`}>{status?.label}</span>
                   </div>
-                  <span className={`badge ${statusMap[exam.status]?.class}`}>{statusMap[exam.status]?.label}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 24 }}>
+        <h3 style={{ fontWeight: 700, marginBottom: 8, fontSize: 16 }}>📊 Kết quả theo môn học</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 16 }}>
+          Mỗi sinh viên được tính một lần theo bài thi mới nhất trong từng môn.
+        </p>
+        {subjectOutcomes.length === 0 ? (
+          <div className="empty-state" style={{ padding: 20 }}><p style={{ fontSize: 13 }}>Chưa có dữ liệu bài thi</p></div>
+        ) : (
+          <div className="table-wrapper">
+            <table>
+              <thead><tr><th>Môn học</th><th>Tổng sinh viên</th><th>Đang làm</th><th>Đạt</th><th>Rớt</th></tr></thead>
+              <tbody>
+                {subjectOutcomes.map(subject => (
+                  <tr key={subject.id}>
+                    <td>{subject.name}</td>
+                    <td>{subject.totalStudents}</td>
+                    <td>{subject.inProgress}</td>
+                    <td>{subject.passed}</td>
+                    <td>{subject.failed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ const errorHandler = (err, req, res, next) => {
   if (err.name === 'MulterError' && err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({
       success: false,
-      message: 'File quá lớn. Kích thước tối đa là 10 MB.',
+      message: 'Tệp tải lên vượt quá giới hạn được máy chủ cấu hình.',
     });
   }
 

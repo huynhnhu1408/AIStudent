@@ -8,6 +8,7 @@ const Exam = sequelize.define('Exam', {
   description: { type: DataTypes.TEXT, allowNull: true },
   duration_minutes: { type: DataTypes.INTEGER, defaultValue: 30 },
   total_questions: { type: DataTypes.INTEGER, defaultValue: 10 },
+  total_students_required: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   shuffle_questions: { type: DataTypes.BOOLEAN, defaultValue: true },
   shuffle_choices: { type: DataTypes.BOOLEAN, defaultValue: true },
   start_time: { type: DataTypes.DATE, allowNull: true },

@@ -1,24 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle, XCircle, Edit3, Save, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getQuestions, updateStatus, updateQuestion } from '../../services/questionService';
+import { getSubjects } from '../../services/subjectService';
 
 export default function ReviewQuestions() {
   const [questions, setQuestions] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [selectedTopicId, setSelectedTopicId] = useState('');
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await getQuestions({ status: 'pending', limit: 50 });
+      const { data } = await getQuestions({
+        status: 'pending',
+        limit: 50,
+        ...(selectedTopicId && { topic_id: selectedTopicId }),
+      });
       setQuestions(data.data);
     } catch { toast.error('Lỗi tải dữ liệu'); }
     finally { setLoading(false); }
-  };
+  }, [selectedTopicId]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    getSubjects().then(r => setSubjects(r.data.data)).catch(() => toast.error('Lỗi tải chủ đề'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const topics = subjects.flatMap(subject => (subject.topics || []).map(topic => ({
+    ...topic,
+    subjectName: subject.name,
+  })));
 
   const handleStatus = async (id, status) => {
     try {
@@ -60,19 +75,33 @@ export default function ReviewQuestions() {
       </div>
 
       {questions.length === 0 ? (
-        <div className="card empty-state">
-          <div style={{ fontSize: 64, marginBottom: 16 }}>🎉</div>
-          <h3>Không có câu hỏi nào chờ duyệt!</h3>
-          <p>Tất cả câu hỏi đã được xử lý.</p>
+        <div>
+          <div className="card" style={{ marginBottom: 16 }}>
+            <select className="form-select" style={{ maxWidth: 320 }} value={selectedTopicId} onChange={e => setSelectedTopicId(e.target.value)}>
+              <option value="">Tất cả chủ đề</option>
+              {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.subjectName} — {topic.name}</option>)}
+            </select>
+          </div>
+          <div className="card empty-state">
+            <div style={{ fontSize: 64, marginBottom: 16 }}>🎉</div>
+            <h3>Không có câu hỏi nào chờ duyệt!</h3>
+            <p>Tất cả câu hỏi đã được xử lý.</p>
+          </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {questions.map((q, i) => (
+        <div>
+          <div className="card" style={{ marginBottom: 16 }}>
+            <select className="form-select" style={{ maxWidth: 320 }} value={selectedTopicId} onChange={e => setSelectedTopicId(e.target.value)}>
+              <option value="">Tất cả chủ đề</option>
+              {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.subjectName} — {topic.name}</option>)}
+            </select>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {questions.map(q => (
             <div key={q.id} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <span className="badge badge-warning">Chờ duyệt</span>
-                  {q.ai_generated && <span className="badge badge-primary">🤖 AI</span>}
                   <span className="badge badge-secondary">{q.topic?.name}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -137,7 +166,8 @@ export default function ReviewQuestions() {
                 </div>
               )}
             </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </div>

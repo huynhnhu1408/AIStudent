@@ -6,12 +6,16 @@ const { authenticate, requireRole } = require('../middlewares/auth.middleware');
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
   fileFilter: (req, file, cb) => {
-    const allowed = ['application/pdf', 'text/plain'];
-    if (allowed.includes(file.mimetype)) cb(null, true);
+    const extension = file.originalname.toLowerCase().split('.').pop();
+    const allowedTypes = {
+      pdf: ['application/pdf'],
+      txt: ['text/plain'],
+      docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    };
+    if (allowedTypes[extension]?.includes(file.mimetype)) cb(null, true);
     else {
-      const error = new Error('Chỉ hỗ trợ file PDF và TXT');
+      const error = new Error('Chỉ hỗ trợ file PDF, DOCX và TXT');
       error.code = 'UNSUPPORTED_FILE_TYPE';
       cb(error);
     }

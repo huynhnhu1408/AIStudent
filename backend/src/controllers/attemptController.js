@@ -13,6 +13,13 @@ const startAttempt = async (req, res, next) => {
     
     if (!exam) return res.status(404).json({ success: false, message: 'Bài thi không tồn tại' });
     if (exam.status !== 'active') return res.status(400).json({ success: false, message: 'Bài thi chưa được mở' });
+    const now = Date.now();
+    if (exam.start_time && now < new Date(exam.start_time).getTime()) {
+      return res.status(400).json({ success: false, message: 'Bài thi chưa đến thời gian mở' });
+    }
+    if (exam.end_time && now >= new Date(exam.end_time).getTime()) {
+      return res.status(400).json({ success: false, message: 'Bài thi đã hết hạn' });
+    }
     
     // Check existing in-progress attempt
     const existing = await Attempt.findOne({ where: { exam_id, student_id: req.user.id, status: 'in_progress' } });
